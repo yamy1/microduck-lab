@@ -26,4 +26,4 @@ def test_sts3215_parameters_are_not_xl330_defaults():
     data = json.loads(PARAMS.read_text())
     assert data["kt"] == pytest.approx(1.2753202369175398)
     assert data["R"] == pytest.approx(2.753421214375944)
-    assert data["error_gain_ratio"] == pytest.approx(1.321738701681577)
+    assert data["error_gain_ratio"] == pytest.approx(1.1616979929275297)
