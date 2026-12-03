@@ -1,18 +1,22 @@
 """Gymnasium walking env for Microduck on plain CPU MuJoCo.
 
-Two actuator models are available (`actuator=`, or `MICRODUCK_ACTUATOR`):
+Three actuator models are available (`actuator=`, or `MICRODUCK_ACTUATOR`):
 
 - ``"xml"`` (default) — microduck_rl's deployment-rehearsal fidelity
   (scripts/infer_policy.py): the MJCF position actuators (kp=0.55), dt=0.005,
   decimation 4 → 50 Hz. Policies trained here are prototypes: expect them to run
   in infer_policy.py, but port the env design to an mjlab cfg and retrain on a
   GPU (--hf-jobs) before expecting sim2real transfer.
-- ``"bam"`` — the BAM xl330/m6 voltage model the official mjlab stack actually
-  trains with (see bam_actuator.py): firmware current limit, real back-EMF,
-  load-dependent gearbox friction, battery sag, 3-6 step bus lag. Slower per
-  step, but it is the physics the shipped policies were optimized against.
+- ``"bam"`` — the XL330/m6 BAM voltage model (see bam_actuator.py):
+  firmware current limit, real back-EMF, load-dependent gearbox friction,
+  battery sag and the XL330's 3-6 step bus-lag randomization.
+- ``"sts3215"`` — the Feetech STS3215 7.4 V/m6 BAM model
+  (see sts3215_actuator.py): stateful firmware target slew limiter, STS3215
+  P-control/PWM constants, measured 4.98 ms command delay, motor back-EMF and
+  STS3215-specific M6 friction/armature parameters. This path does not borrow
+  XL330 current limits or battery randomization.
 
-The observation/action contract is exact under both (contract.py), so exported
+The observation/action contract is exact under all three (contract.py), so exported
 ONNX is drop-in compatible with infer_policy.py --new-cmd-obs and the runtime.
 
 `train-walk` trains on ``"bam"``; the env's own default stays ``"xml"`` (the
@@ -39,6 +43,7 @@ import numpy as np
 
 from . import contract as C
 from .bam_actuator import DEFAULT_FRICTION_SCALE_RANGE, BamXL330Actuator
+from .sts3215_actuator import BamSTS3215Actuator
 from .robots.spec import RobotSpec
 
 # Shared constant operands for the per-step frame math. quat_rotate_inverse
@@ -364,11 +369,10 @@ class MicroduckWalkEnv(gym.Env):
             actuator_force if actuator_force is not None
             else os.environ.get("MICRODUCK_ACTUATOR", actuator)
         ).strip().lower()
-        if self.actuator_model not in ("xml", "bam", "dc"):
+        if self.actuator_model not in ("xml", "bam", "sts3215", "dc"):
             raise ValueError(
-                "actuator must be 'xml' (the MJCF's own servos), 'bam' (the "
-                "duck's XL330 model) or 'dc' (a speed-torque envelope the "
-                "body supplies via MOTOR_MODEL_CLS), got "
+                "actuator must be 'xml', 'bam' (XL330), 'sts3215' "
+                "(Feetech STS3215 7.4 V) or 'dc', got "
                 f"{self.actuator_model!r}"
             )
         # A model handed in explicitly is the caller's business (they promise it
@@ -635,38 +639,44 @@ class MicroduckWalkEnv(gym.Env):
             self._motor = cls(self.model, self.data)
 
         self.bam = None
-        if self.actuator_model == "bam":
+        if self.actuator_model in ("bam", "sts3215"):
             if self._model_shared:
-                # BamXL330Actuator retunes model.dof_frictionloss/dof_damping
-                # on EVERY physics substep from this env's own load state, so
-                # siblings sharing one mjModel would overwrite each other's
-                # servo physics. Fork-based sharing is fine (one env per
-                # process, copy-on-write); in-process sharing is not.
+                # Both BAM actuator paths rewrite per-DOF friction and armature
+                # fields from this env's load state; in-process model sharing
+                # would let sibling envs overwrite each other's physics.
                 raise ValueError(
-                    "actuator='bam' cannot share an mjModel with sibling envs "
-                    "in the same process (it rewrites dof_frictionloss every "
-                    "substep). Use the fork-based vec env, or drop "
-                    "shared_model_scope(exclusive=False)."
+                    f"actuator={self.actuator_model!r} cannot share an mjModel "
+                    "with sibling envs in the same process. Use the fork-based "
+                    "vec env, or drop shared_model_scope(exclusive=False)."
                 )
-            # Own RNG stream so the xml path's draws stay byte-for-byte as they
-            # were. The env-level 0/1-ctrl-step action lag is switched OFF under
-            # BAM: the actuator models the real 3-6 physics-step bus lag itself,
-            # and stacking both would double-count it.
-            self.bam = BamXL330Actuator(
-                self.model, self.data, self.robot.joint_names,
-                dt=C.PHYSICS_DT,
-                rng=np.random.default_rng(seed),
-                delay_min_lag=3 if action_delay else 0,
-                delay_max_lag=6 if action_delay else 0,
-                friction_scale_range=(
-                    DEFAULT_FRICTION_SCALE_RANGE if domain_rand else None
-                ),
-                current_scale=bam_current_scale,
-            )
-            # BAM retuned dof_armature to its own identified value and ran
-            # mj_setConst; that, not the MJCF's number, is what DR restores
-            # to. A BAM env never shares a model in-process (raised above),
-            # so the model right now IS this env's pristine baseline.
+            friction_dr = DEFAULT_FRICTION_SCALE_RANGE if domain_rand else None
+            if self.actuator_model == "sts3215":
+                # Official Feetech STS3215 7.4 V BAM model. The identified
+                # command delay is ~4.98 ms (one 5 ms MuJoCo substep); do not
+                # inherit the XL330's 3-6 step bus-lag distribution.
+                self.bam = BamSTS3215Actuator(
+                    self.model, self.data, self.robot.joint_names,
+                    dt=C.PHYSICS_DT,
+                    rng=np.random.default_rng(seed),
+                    delay_min_lag=1 if action_delay else 0,
+                    delay_max_lag=1 if action_delay else 0,
+                    friction_scale_range=friction_dr,
+                )
+            else:
+                # Preserve the XL330 path exactly: its 3-6 physics-step lag,
+                # current limit, voltage randomization and strength ladder
+                # remain isolated from the STS3215 implementation.
+                self.bam = BamXL330Actuator(
+                    self.model, self.data, self.robot.joint_names,
+                    dt=C.PHYSICS_DT,
+                    rng=np.random.default_rng(seed),
+                    delay_min_lag=3 if action_delay else 0,
+                    delay_max_lag=6 if action_delay else 0,
+                    friction_scale_range=friction_dr,
+                    current_scale=bam_current_scale,
+                )
+            # BAM retuned dof_armature and ran mj_setConst; that, not the
+            # MJCF's number, is what domain-randomization restores to.
             self._defaults = _snapshot_fields(self.model)
             self._dr_fields = {k: v.copy() for k, v in self._defaults.items()}
             self._default_body_mass = self._defaults["body_mass"]

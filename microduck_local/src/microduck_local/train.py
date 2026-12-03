@@ -1,7 +1,7 @@
 """Train the local walking policy with SB3 PPO across CPU cores.
 
     uv run train-walk --envs 16 --steps 3_000_000 --run-name first
-    uv run train-walk --actuator xml ...     # the cheap XML servo instead of BAM
+    uv run train-walk --actuator xml ...     # the cheap XML servo instead of BAM\n    uv run train-walk --actuator sts3215 ... # Feetech STS3215 7.4 V BAM model
     uv run train-walk --robot g1 --envs 16   # the Unitree G1 (fetch-g1 first)
 
 Same recipe shape as jenga-stacker's train_rl.py, scaled for locomotion:
@@ -357,10 +357,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "and trains Innate's MARS ARM (32-obs/8-action, "
                          "25 Hz) — it does not walk, so --task is one of "
                          f"{', '.join(MARS_TASKS)}.")
-    ap.add_argument("--actuator", default=None, choices=("xml", "bam"),
+    ap.add_argument("--actuator", default=None,
+                    choices=("xml", "bam", "sts3215"),
                     help=f"servo model (default {DEFAULT_ACTUATOR}; "
-                         "MICRODUCK_ACTUATOR overrides the default, an "
-                         "explicit flag overrides both)")
+                         "STS3215 selects the Feetech 7.4 V M6 model)")
     return ap.parse_args(argv)
 
 
@@ -377,6 +377,17 @@ def env_kwargs_from_args(args: argparse.Namespace) -> dict:
         domain_rand=not args.no_domain_rand,
         obs_noise=not args.no_obs_noise,
     )
+    # Pin the selected actuator per env. This explicit constructor choice
+    # wins over MICRODUCK_ACTUATOR, so the CLI flag does what its help says.
+    selected_actuator = (
+        getattr(args, "actuator", None)
+        or os.environ.get("MICRODUCK_ACTUATOR")
+        or DEFAULT_ACTUATOR
+    ).strip().lower()
+    if selected_actuator == "sts3215" and robot != "microduck":
+        raise SystemExit("--actuator sts3215 is currently supported only for MicroDuck")
+    if robot == "microduck":
+        kw["actuator_force"] = selected_actuator
     if getattr(args, "head_range", None):
         if robot != "microduck":
             raise SystemExit("--head-range is a Microduck command slot; "
