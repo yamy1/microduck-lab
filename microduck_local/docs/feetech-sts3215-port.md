@@ -1,39 +1,82 @@
-# STS3215 actuator port — implementation notes
+# Feetech STS3215 7.4 V actuator port
 
-## Scope
+## Hardware target
 
-This branch adds an STS3215-only actuator path to the existing Microduck CPU/MuJoCo + SB3 trainer. XL330 remains the upstream default and must remain bit-identical. No XL330 actuator model or controller constants may be selected by the STS3215 path.
+- 14 × Feetech STS3215 servos
+- Nominal supply: 7.4 V
+- Bus: USB-to-TTL half-duplex serial adapter
+- Host training: Apple Silicon Mac, CPU MuJoCo + Stable-Baselines3 PPO
+- Policy contract remains 61 observations / 14 actions / 50 Hz
 
-## Audited target contract
+## Model provenance
 
-- Repo baseline: `main`, `microduck_local/` (CPU MuJoCo + Stable-Baselines3).
-- Microduck deployment contract: 61 observations, 14 actions, 50 Hz. Do not change it.
-- Physics integration: MuJoCo timestep 5 ms, four substeps per 50 Hz control step.
-- Existing `BamXL330Actuator` hardcodes XL330 motor/controller assumptions (XL330 error gain, PWM/current limit, nominal voltage). Passing STS3215 friction JSON into that class is NOT a valid migration.
+The STS3215 fit in this branch is vendored from the official BAM repository:
 
-## STS3215 parameter source
+- Repository: [Rhoban/bam](https://github.com/Rhoban/bam)
+- Source: `bam/params/feetech_sts3215_7_4V/m6.json`
+- Controller: `bam/feetech/actuator.py`, class `STS3215Actuator`
+- Model: `m6`
+- Nominal voltage: 7.4 V
+- Controller P gain: `kp=32`
+- Position-error to duty gain: `error_gain=0.166`
+- Firmware PWM clamp: `max_pwm=0.97`
+- Learned gain multiplier: `error_gain_ratio=1.1616979929275297`
+- Identified internal target speed: `5.095754044445978 rad/s`
+- Identified command delay: `4.9807526194816515 ms`
 
-The staged JSON is copied verbatim from:
+The previous staged `1910_m6.json` was an XGO 1910 M6 fit and is not used as the STS3215 fit. The parameter file has been replaced with the official Feetech STS3215 7.4 V M6 values.
 
-- Repository: [LuwuDynamics/xgoduck_rl](https://github.com/LuwuDynamics/xgoduck_rl)
-- Pinned commit: `326d77a1122870bdefa2c36403937502c958e69c`
-- Source path: `src/mjlab_microduck/robot/xgoduck/params/1910_m6.json`
-- Source file SHA-256 recorded by the source project: `ef2d51adfb1cc0831b9b02ca19aa9176fceecdf725148d084378d7d9a64afceb`
-- License: Apache-2.0 (retain upstream attribution and license notice).
+## Implementation
 
-The source configuration identifies `model=m6` and `actuator=sts3215`. Its `q_offset` is a testbench/mounting calibration; it must NOT be silently applied to MicroDuck joint zeroes. `max_velocity=100` disables the BAM goal-slew limiter; it is not a measured free speed. `command_delay` is an identification datum (~6.0 ms), not automatically the same as the local training bus-delay randomization (3–6 × 5 ms).
+`microduck_local/src/microduck_local/sts3215_actuator.py` adds `BamSTS3215Actuator`.
 
-## Required implementation before enabling training
+It reuses only the shared BAM motor/friction integration from `BamXL330Actuator`, and overrides the XL330-specific control law:
 
-1. Port the BAM Feetech STS3215 controller law separately from the XL330 law. Resolve the native STS3215 error-to-PWM gain, PWM clamp, current/torque limiting and voltage assumptions from the pinned BAM implementation; do not reuse `XL330_ERROR_GAIN`, XL330's 885 PWM limit or 1.75 A current limit.
-2. Generalize the CPU BAM integration only where the equations are genuinely shared: voltage/back-EMF, load-dependent friction, MuJoCo DOF friction rows, per-environment delay state, reset isolation and torque publication.
-3. Keep the STS3215 path explicit (e.g. `actuator="sts3215"`) and reject unsupported robot/actuator combinations. Keep `xml` and `bam` semantics unchanged.
-4. Add unit tests for parameter provenance, controller saturation, torque sign/back-EMF, friction budget, delay, reset isolation, finite rollout, and XL330 regression parity.
-5. Run the full Microduck contract suite and a short CPU PPO smoke test on Apple Silicon. Record measured runtime and rollout stability; do not claim walk training success from a smoke test.
-6. Treat exported ONNX as simulation/prototyping output only until the official sim2real training path and hardware calibration have been completed.
+1. Stateful internal target-position rate limiter, reset to measured joint position.
+2. STS3215 position P controller: duty = error × 32 × 0.166 × error_gain_ratio.
+3. Duty saturation at ±0.97.
+4. 7.4 V DC motor equation with back-EMF.
+5. Official STS3215 M6 load-dependent friction, armature and viscous damping.
+6. 4.98 ms command delay represented as one 5 ms MuJoCo physics substep at the current 200 Hz physics integration rate.
+7. Voltage-derived torque envelope from 7.4 × kt / R.
 
-## Current status
+No XL330 PWM gain, 885 PWM register limit, current limit, voltage randomization or battery-sag distribution is applied to STS3215. The XL330 `bam` path remains unchanged.
 
-- Repository access and push permission verified for `yamy1/microduck-lab`.
-- Development branch created from `main`.
-- Source parameter file staged; the actual STS3215 controller law and env selector are not yet implemented.
+The `q_offset` in the BAM parameter file is a testbench mounting calibration. It is deliberately not applied to MicroDuck joint zeroes. Joint offsets must be measured on the assembled robot.
+
+## Environment and training selection
+
+- `MicroduckWalkEnv(actuator="sts3215")`
+- `train-walk --actuator sts3215`
+- `MICRODUCK_ACTUATOR=sts3215` for the environment/lab process
+
+The selection is MicroDuck-only for now. XML and XL330 BAM remain available as separate paths.
+
+## Validation added
+
+`tests/test_sts3215_params.py` validates parameter identity and values.
+
+`tests/test_sts3215_actuator.py` covers:
+- official parameter provenance and 7.4 V controller constants
+- STS3215 motor/back-EMF equation
+- finite torque and voltage-derived output clamp
+- target slew-rate limit and reset reseeding
+- 61-observation / 14-action environment contract
+- 25-step finite rollout
+- explicit CLI selection
+- continued availability of XML and XL330 BAM paths
+
+## Validation status and limitations
+
+The GitHub contents API can commit source and test files, but it does not execute Python. The tests have been authored but have NOT yet been run in the user's Apple Silicon environment or a CI runner. Do not describe the port as runtime-verified until the test suite and PPO smoke test pass.
+
+The model is an identified BAM fit, not a per-unit guarantee. Verify the actual servo firmware, register configuration, power-supply voltage under 14-servo load, bus timing and per-joint calibration. A 7.4 V bench supply must have sufficient transient current capacity; never power the servos from the Mac USB port.
+
+## Hardware bring-up safety
+
+1. Start with one servo, current-limited bench supply and the USB-TTL half-duplex adapter.
+2. Confirm UART voltage level, baud rate, parity/stop bits, bus direction control, servo ID and read/write registers from the exact STS3215 manual/firmware.
+3. Confirm position mode and low speed/acceleration limits before any movement.
+4. Test feedback and direction with the horn unloaded; then verify mechanical zero and joint range.
+5. Connect the 14-servo bus only after measuring peak supply current and voltage sag. Use a properly sized supply, common signal ground and suitable power distribution.
+6. Do not apply an unvalidated PPO checkpoint to a standing robot. Sim2Real calibration and a low-torque suspended test are still required.
