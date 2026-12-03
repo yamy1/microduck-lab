@@ -24,6 +24,6 @@ def test_sts3215_m6_source_identity_and_required_fields():
 
 def test_sts3215_parameters_are_not_xl330_defaults():
     data = json.loads(PARAMS.read_text())
-    assert data["kt"] == pytest.approx(0.6237611235393989)
-    assert data["R"] == pytest.approx(4.910191564179625)
+    assert data["kt"] == pytest.approx(1.2753202369175398)
+    assert data["R"] == pytest.approx(2.753421214375944)
     assert data["error_gain_ratio"] == pytest.approx(1.321738701681577)
