@@ -98,6 +98,10 @@ class BamSTS3215Actuator(BamXL330Actuator):
             params=params,
         )
         self.params_source = source
+        # Parent BAM reads MICRODUCK_BAM_VIN for XL330 experiments. This
+        # STS3215 identification is specifically at 7.4 V, so never inherit
+        # that unrelated process-wide override.
+        self.vin_nominal = float(vin)
         self.error_gain = STS3215_ERROR_GAIN * float(self.p["error_gain_ratio"])
         self.max_pwm = STS3215_MAX_PWM
         self.max_current = None
