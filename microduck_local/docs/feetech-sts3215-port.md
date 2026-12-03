@@ -74,6 +74,12 @@ The GitHub contents API can commit source and test files, but it does not execut
 
 The model is an identified BAM fit, not a per-unit guarantee. The current MJCF still uses the upstream MicroDuck body masses and inertias; it does not yet add the mass/inertia of the 14 STS3215 units, their horns, brackets or cable routing. Measure and update those rigid-body properties before treating the gait simulation as hardware-faithful. Verify the actual servo firmware, register configuration, power-supply voltage under 14-servo load, bus timing and per-joint calibration. A 7.4 V bench supply must have sufficient transient current capacity; never power the servos from the Mac USB port.
 
+## Serial bus reference
+
+The STS3215 product specification lists half-duplex asynchronous serial, 8 data bits, 1 stop bit, no parity, a configurable 38,400 bit/s–1 Mbit/s baud range, and 1 Mbit/s as the factory default. The encoder specification is 4096 counts/revolution with 2048 as the nominal midpoint. These are starting references only: read each servo's actual ID, baud and mode before writing configuration. See the [Feetech STS3215 product specification](https://files.seeedstudio.com/products/Feetech/108090023_STS3215-C001_Datasheet.pdf).
+
+The current branch implements the simulation actuator only. It does NOT yet open the USB serial port, encode/decode packets, discover IDs, write goal positions, or read present position/current/voltage/temperature. Those hardware operations are intentionally separate from the MuJoCo model and require the exact adapter and installed servo settings.
+
 ## Hardware bring-up safety
 
 1. Start with one servo, current-limited bench supply and the USB-TTL half-duplex adapter.
