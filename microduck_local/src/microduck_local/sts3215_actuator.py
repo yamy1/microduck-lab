@@ -47,7 +47,7 @@ def load_sts3215_params() -> tuple[dict[str, float], str]:
         raise ValueError("STS3215 kt and R must be positive")
     return {k: float(data[k]) for k in required} | {
         "q_offset": float(data.get("q_offset", 0.0))
-    }, f"Rhoban/BAM feetech_sts3215_7_4V/m6.json"
+    }, "Rhoban/BAM feetech_sts3215_7_4V/m6.json"
 
 
 class BamSTS3215Actuator(BamXL330Actuator):
