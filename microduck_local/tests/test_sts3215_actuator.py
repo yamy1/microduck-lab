@@ -25,7 +25,6 @@ def _make_actuator(seed=0):
     model = mujoco.MjModel.from_xml_path(str(C.SCENE_WALK_XML))
     model.opt.timestep = C.PHYSICS_DT
     data = mujoco.MjData(model)
-    mujoco.mj_resetDataKeyframe(model, data, model.key("STAND").id)
     mujoco.mj_forward(model, data)
     actuator = BamSTS3215Actuator(
         model, data, C.JOINT_NAMES, dt=C.PHYSICS_DT,
@@ -84,7 +83,11 @@ def test_motor_torque_is_finite_and_voltage_bounded():
     target = rng.uniform(-3.0, 3.0, 5000)
     tau = a.compute_motor_torque(q, dq, target, 7.4)
     assert np.isfinite(tau).all()
-    assert np.abs(tau).max() <= a.force_limit + 1e-10
+    # Back-EMF can make regenerative torque exceed stall torque; the physical
+    # output clamp is applied by before_step().
+    a.set_target(q + 0.2)
+    a.before_step()
+    assert np.abs(a.applied_torque).max() <= a.force_limit + 1e-10
 
 
 def test_target_slew_rate_is_limited_and_reset_reseeds_state():
@@ -139,3 +142,11 @@ def test_xml_and_xl330_bam_selection_remain_available():
     finally:
         xml.close()
         xl.close()
+
+
+def test_train_cli_selects_sts3215_explicitly():
+    from microduck_local.train import env_kwargs_from_args, parse_args
+
+    args = parse_args(["--actuator", "sts3215"])
+    kwargs = env_kwargs_from_args(args)
+    assert kwargs["actuator_force"] == "sts3215"
