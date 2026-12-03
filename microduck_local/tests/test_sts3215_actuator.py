@@ -150,11 +150,3 @@ def test_train_cli_selects_sts3215_explicitly():
     args = parse_args(["--actuator", "sts3215"])
     kwargs = env_kwargs_from_args(args)
     assert kwargs["actuator_force"] == "sts3215"
-
-
-def test_train_cli_selects_sts3215_explicitly():
-    from microduck_local.train import env_kwargs_from_args, parse_args
-
-    args = parse_args(["--actuator", "sts3215"])
-    kwargs = env_kwargs_from_args(args)
-    assert kwargs["actuator_force"] == "sts3215"
