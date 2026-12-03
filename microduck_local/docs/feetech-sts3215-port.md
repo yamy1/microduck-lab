@@ -70,7 +70,7 @@ The selection is MicroDuck-only for now. XML and XL330 BAM remain available as s
 
 The GitHub contents API can commit source and test files, but it does not execute Python. The tests have been authored but have NOT yet been run in the user's Apple Silicon environment or a CI runner. Do not describe the port as runtime-verified until the test suite and PPO smoke test pass.
 
-The model is an identified BAM fit, not a per-unit guarantee. Verify the actual servo firmware, register configuration, power-supply voltage under 14-servo load, bus timing and per-joint calibration. A 7.4 V bench supply must have sufficient transient current capacity; never power the servos from the Mac USB port.
+The model is an identified BAM fit, not a per-unit guarantee. The current MJCF still uses the upstream MicroDuck body masses and inertias; it does not yet add the mass/inertia of the 14 STS3215 units, their horns, brackets or cable routing. Measure and update those rigid-body properties before treating the gait simulation as hardware-faithful. Verify the actual servo firmware, register configuration, power-supply voltage under 14-servo load, bus timing and per-joint calibration. A 7.4 V bench supply must have sufficient transient current capacity; never power the servos from the Mac USB port.
 
 ## Hardware bring-up safety
 
