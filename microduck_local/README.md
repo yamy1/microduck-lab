@@ -11,19 +11,22 @@ training cannot start. This project keeps the same MJCF models, the same
 61-obs / 14-action contract and the same 50 Hz timing as
 `microduck_rl/scripts/infer_policy.py`, and lets you iterate locally.
 
-**Actuator model** — pick with `actuator="xml"|"bam"` or `MICRODUCK_ACTUATOR`:
+**Actuator model** — pick with `actuator="xml"|"bam"|"sts3215"` or
+`MICRODUCK_ACTUATOR`:
 
-| | `xml` (env default) | `bam` (`train-walk` default) |
-|---|---|---|
-| what | MJCF `position` servos, kp=0.55 | the xl330/m6 voltage model microduck_rl trains with |
-| matches | `infer_policy.py` deployment rehearsal | `microduck_constants.py` `FrictionDRBamActuatorCfg` |
-| speed | ~6.4k env-steps/s | ~3.3k env-steps/s |
+| | `xml` (env default) | `bam` (`train-walk` default) | `sts3215` |
+|---|---|---|---|
+| what | MJCF position servos, kp=0.55 | XL330/m6 voltage model | Feetech STS3215 7.4 V/m6 model |
+| control | XML position servo | XL330 current limit, PWM and back-EMF | STS3215 P/PWM law, target slew limiter and back-EMF |
+| friction | constant MJCF friction | XL330/m6 load-dependent friction | STS3215-specific M6 friction and armature |
+| timing | deployment rehearsal | XL330 BAM bus-lag model | identified ~4.98 ms command delay |
+| performance | ~6.4k env-steps/s | ~3.3k env-steps/s | not yet benchmarked |
 
-`train-walk` trains on `bam` (`--actuator xml` opts out; `MICRODUCK_ACTUATOR`
-still overrides the bare default) — until the 2026-09-06 physics audit it
-trained on the XML servo by omission. Measured, interleaved, 32 envs on this
-Mac: 56.4k → 42.4k ctrl steps/s (−25%) for the honest servo. The env's own
-default and everything built on it (tricks, the lab) stay `xml`.
+`train-walk` defaults to `bam`; use `--actuator xml` or
+`--actuator sts3215` to select another model. `MICRODUCK_ACTUATOR` overrides
+the bare default, while an explicit CLI selection wins. The environment itself
+still defaults to `xml`. The STS3215 path is a separate model and does not
+inherit XL330's current limit or battery randomization.
 
 The XML class is *literally* the BAM model run through `to_mujoco()` at
 vin=7.5 V (every one of its five numbers reproduces — see
