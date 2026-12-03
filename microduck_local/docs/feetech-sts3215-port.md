@@ -13,7 +13,9 @@
 The STS3215 fit in this branch is vendored from the official BAM repository:
 
 - Repository: [Rhoban/bam](https://github.com/Rhoban/bam)
+- Pinned source commit: `279c4828c466e7e19b631c45203b0e3582be9869`
 - Source: `bam/params/feetech_sts3215_7_4V/m6.json`
+- Upstream license: Apache-2.0; retain attribution and license terms when redistributing the vendored parameters and derived implementation
 - Controller: `bam/feetech/actuator.py`, class `STS3215Actuator`
 - Model: `m6`
 - Nominal voltage: 7.4 V
