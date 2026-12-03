@@ -44,7 +44,9 @@ def test_official_7v4_m6_parameter_provenance_and_values():
     assert p["command_delay"] == pytest.approx(0.0049807526194816515)
 
 
-def test_controller_constants_are_sts3215_not_xl330():
+def test_controller_constants_are_sts3215_not_xl330(monkeypatch):
+    # The XL330-only process override must not retune the STS3215 fit.
+    monkeypatch.setenv("MICRODUCK_BAM_VIN", "8.4")
     a = _make_actuator()
     assert a.vin_nominal == pytest.approx(7.4)
     assert a.kp_fw == pytest.approx(STS3215_KP_FW)
