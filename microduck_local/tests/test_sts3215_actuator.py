@@ -1,8 +1,8 @@
 """STS3215-specific BAM actuator and MicroDuck integration tests."""
 
+import mujoco
 import numpy as np
 import pytest
-import mujoco
 
 from microduck_local import contract as C
 from microduck_local.sts3215_actuator import (
