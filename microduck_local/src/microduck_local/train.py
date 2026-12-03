@@ -1,7 +1,7 @@
 """Train the local walking policy with SB3 PPO across CPU cores.
 
     uv run train-walk --envs 16 --steps 3_000_000 --run-name first
-    uv run train-walk --actuator xml ...     # the cheap XML servo instead of BAM
+    uv run train-walk --actuator xml ...     # the cheap XML servo instead of BAM\n    uv run train-walk --actuator sts3215 ... # Feetech STS3215 7.4 V BAM model
     uv run train-walk --robot g1 --envs 16   # the Unitree G1 (fetch-g1 first)
 
 Same recipe shape as jenga-stacker's train_rl.py, scaled for locomotion:
