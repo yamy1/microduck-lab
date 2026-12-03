@@ -357,10 +357,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                          "and trains Innate's MARS ARM (32-obs/8-action, "
                          "25 Hz) — it does not walk, so --task is one of "
                          f"{', '.join(MARS_TASKS)}.")
-    ap.add_argument("--actuator", default=None, choices=("xml", "bam"),
+    ap.add_argument("--actuator", default=None,
+                    choices=("xml", "bam", "sts3215"),
                     help=f"servo model (default {DEFAULT_ACTUATOR}; "
-                         "MICRODUCK_ACTUATOR overrides the default, an "
-                         "explicit flag overrides both)")
+                         "STS3215 selects the Feetech 7.4 V M6 model)")
     return ap.parse_args(argv)
 
 
@@ -377,6 +377,16 @@ def env_kwargs_from_args(args: argparse.Namespace) -> dict:
         domain_rand=not args.no_domain_rand,
         obs_noise=not args.no_obs_noise,
     )
+    # Pin the selected actuator per env. This explicit constructor choice
+    # wins over MICRODUCK_ACTUATOR, so the CLI flag does what its help says.
+    selected_actuator = (
+        getattr(args, "actuator", None)
+        or os.environ.get("MICRODUCK_ACTUATOR")
+        or DEFAULT_ACTUATOR
+    ).strip().lower()
+    if selected_actuator == "sts3215" and robot != "microduck":
+        raise SystemExit("--actuator sts3215 is currently supported only for MicroDuck")
+    kw["actuator_force"] = selected_actuator
     if getattr(args, "head_range", None):
         if robot != "microduck":
             raise SystemExit("--head-range is a Microduck command slot; "
