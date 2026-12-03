@@ -386,7 +386,8 @@ def env_kwargs_from_args(args: argparse.Namespace) -> dict:
     ).strip().lower()
     if selected_actuator == "sts3215" and robot != "microduck":
         raise SystemExit("--actuator sts3215 is currently supported only for MicroDuck")
-    kw["actuator_force"] = selected_actuator
+    if robot == "microduck":
+        kw["actuator_force"] = selected_actuator
     if getattr(args, "head_range", None):
         if robot != "microduck":
             raise SystemExit("--head-range is a Microduck command slot; "
