@@ -1,18 +1,22 @@
 """Gymnasium walking env for Microduck on plain CPU MuJoCo.
 
-Two actuator models are available (`actuator=`, or `MICRODUCK_ACTUATOR`):
+Three actuator models are available (`actuator=`, or `MICRODUCK_ACTUATOR`):
 
 - ``"xml"`` (default) — microduck_rl's deployment-rehearsal fidelity
   (scripts/infer_policy.py): the MJCF position actuators (kp=0.55), dt=0.005,
   decimation 4 → 50 Hz. Policies trained here are prototypes: expect them to run
   in infer_policy.py, but port the env design to an mjlab cfg and retrain on a
   GPU (--hf-jobs) before expecting sim2real transfer.
-- ``"bam"`` — the BAM xl330/m6 voltage model the official mjlab stack actually
-  trains with (see bam_actuator.py): firmware current limit, real back-EMF,
-  load-dependent gearbox friction, battery sag, 3-6 step bus lag. Slower per
-  step, but it is the physics the shipped policies were optimized against.
+- ``"bam"`` — the XL330/m6 BAM voltage model (see bam_actuator.py):
+  firmware current limit, real back-EMF, load-dependent gearbox friction,
+  battery sag and the XL330's 3-6 step bus-lag randomization.
+- ``"sts3215"`` — the Feetech STS3215 7.4 V/m6 BAM model
+  (see sts3215_actuator.py): stateful firmware target slew limiter, STS3215
+  P-control/PWM constants, measured 4.98 ms command delay, motor back-EMF and
+  STS3215-specific M6 friction/armature parameters. This path does not borrow
+  XL330 current limits or battery randomization.
 
-The observation/action contract is exact under both (contract.py), so exported
+The observation/action contract is exact under all three (contract.py), so exported
 ONNX is drop-in compatible with infer_policy.py --new-cmd-obs and the runtime.
 
 `train-walk` trains on ``"bam"``; the env's own default stays ``"xml"`` (the
